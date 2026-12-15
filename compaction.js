@@ -240,52 +240,87 @@ function parseYamlScalar(raw) {
   return unquoted;
 }
 
+/** Safely read a property from a Cordis Context that may throw on un-injected getters. */
+function safeProp(obj, key) {
+  if (!obj) return undefined;
+  try {
+    const val = obj[key];
+    if (val !== undefined) return val;
+  } catch {
+    // Cordis 4.2 throws when reading an un-injected service property.
+  }
+  try {
+    if (typeof obj.get === 'function') return obj.get(key);
+  } catch {
+    // Ignore if get() is unavailable.
+  }
+  return undefined;
+}
+
 /**
- * Read `claude-code-preset` compaction preferences from `$DSH_HOME/settings.yaml`
- * (defaults to `~/.dsh/settings.yaml`) with zero external YAML parser dependencies.
+ * Read `claude-code-preset` compaction preferences from `$DSH_HOME/claude-code-preset.json`
+ * and `$DSH_HOME/settings.yaml` (defaults to `~/.dsh`), with JSON taking precedence.
  */
 export function readSettingsCompactionConfig(dshHome = process.env.DSH_HOME) {
   const homeDir = (typeof dshHome === 'string' && dshHome.trim()) ? dshHome.trim() : join(homedir(), '.dsh');
-  let raw;
+  const yamlResult = {};
+
   try {
-    raw = readFileSync(join(homeDir, 'settings.yaml'), 'utf8');
-  } catch {
-    return {};
-  }
+    const raw = readFileSync(join(homeDir, 'settings.yaml'), 'utf8');
+    const lines = raw.split(/\r?\n/);
+    let inBlock = false;
+    let blockIndent = -1;
 
-  const lines = raw.split(/\r?\n/);
-  let inBlock = false;
-  let blockIndent = -1;
-  const result = {};
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
 
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith('#')) continue;
-
-    if (!inBlock) {
-      if (/^claude-code-preset\s*:\s*(?:#.*)?$/.test(line)) {
-        inBlock = true;
+      if (!inBlock) {
+        if (/^claude-code-preset\s*:\s*(?:#.*)?$/.test(line)) {
+          inBlock = true;
+        }
+        continue;
       }
-      continue;
-    }
 
-    const indentMatch = /^(\s+)/.exec(line);
-    if (!indentMatch) break;
-    const indent = indentMatch[1].length;
-    if (blockIndent < 0) blockIndent = indent;
-    if (indent < blockIndent) break;
-    if (indent > blockIndent) continue;
+      const indentMatch = /^(\s+)/.exec(line);
+      if (!indentMatch) break;
+      const indent = indentMatch[1].length;
+      if (blockIndent < 0) blockIndent = indent;
+      if (indent < blockIndent) break;
+      if (indent > blockIndent) continue;
 
-    const kvMatch = /^\s*([A-Za-z0-9_-]+)\s*:\s*(.*)$/.exec(line);
-    if (!kvMatch) continue;
-    const [, key, rawVal] = kvMatch;
-    if (key === 'compaction') {
-      result.compaction = parseYamlScalar(rawVal);
-    } else if (key === 'disableCompaction' || key === 'disable_compaction') {
-      result.disableCompaction = parseYamlScalar(rawVal);
+      const kvMatch = /^\s*([A-Za-z0-9_-]+)\s*:\s*(.*)$/.exec(line);
+      if (!kvMatch) continue;
+      const [, key, rawVal] = kvMatch;
+      if (key === 'compaction') {
+        yamlResult.compaction = parseYamlScalar(rawVal);
+      } else if (key === 'disableCompaction' || key === 'disable_compaction') {
+        yamlResult.disableCompaction = parseYamlScalar(rawVal);
+      }
     }
+  } catch {
+    // Missing or unreadable settings.yaml; continue to check JSON override.
   }
-  return result;
+
+  const jsonResult = {};
+  try {
+    const rawJson = readFileSync(join(homeDir, 'claude-code-preset.json'), 'utf8');
+    const parsed = JSON.parse(rawJson);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      if (parsed.compaction !== undefined) {
+        jsonResult.compaction = parsed.compaction;
+      }
+      if (parsed.disableCompaction !== undefined) {
+        jsonResult.disableCompaction = parsed.disableCompaction;
+      } else if (parsed.disable_compaction !== undefined) {
+        jsonResult.disableCompaction = parsed.disable_compaction;
+      }
+    }
+  } catch {
+    // Missing or invalid claude-code-preset.json; fall back to settings.yaml values.
+  }
+
+  return { ...yamlResult, ...jsonResult };
 }
 
 /** Normalize a boolean or string compaction mode into `'claude' | 'weave' | 'basic' | 'off'`. */
@@ -340,11 +375,14 @@ export function isCompactionDisabled(config = {}, env = process.env, settings) {
 /** Resolve an ESM module across loader, baseUrl, and bare ESM import with fallthrough. */
 async function loadModule(ctx, specifier) {
   const attempts = [];
-  const loader = ctx.loader ?? ctx.root?.loader;
+  const root = safeProp(ctx, 'root');
+  const loader = safeProp(ctx, 'loader') ?? safeProp(root, 'loader');
   if (typeof loader?.import === 'function') {
     attempts.push(() => loader.import(specifier));
   }
-  for (const base of [ctx.baseUrl, ctx.root?.baseUrl].filter((v, i, a) => Boolean(v) && a.indexOf(v) === i)) {
+  const bases = [safeProp(ctx, 'baseUrl'), safeProp(root, 'baseUrl'), process.argv[1]]
+    .filter((v, i, a) => typeof v === 'string' && v.length > 0 && a.indexOf(v) === i);
+  for (const base of bases) {
     attempts.push(async () => {
       const resolveFrom = createRequire(base);
       const resolved = resolveFrom.resolve(specifier);
@@ -429,8 +467,9 @@ export async function apply(ctx, config = {}) {
       const { Base: FallbackBase, error: fallbackError } = await loadBasicCompactionEngine(ctx);
       if (typeof FallbackBase !== 'function') {
         const detail = fallbackError instanceof Error ? fallbackError.message : String(fallbackError ?? 'unknown error');
-        logWarn(`compaction-claude-code: unable to load ${COMPACTION_BASIC_SPECIFIER} (${detail}); continuing without compaction.`);
-        return;
+        const msg = `compaction-claude-code: unable to load fallback ${COMPACTION_BASIC_SPECIFIER} (${detail})`;
+        logWarn(msg);
+        throw new Error(msg, fallbackError instanceof Error ? { cause: fallbackError } : undefined);
       }
       await mountCompactionPlugin(ctx, FallbackBase, basicConfig);
       return;
@@ -439,11 +478,9 @@ export async function apply(ctx, config = {}) {
     const { Base, error } = await loadBasicCompactionEngine(ctx);
     if (typeof Base !== 'function') {
       const detail = error instanceof Error ? error.message : String(error ?? 'unknown error');
-      logWarn(
-        `compaction-claude-code: unable to load ${COMPACTION_BASIC_SPECIFIER} (${detail}); ` +
-        'Claude Code 9-section compaction is disabled and the preset will continue without it.',
-      );
-      return;
+      const msg = `compaction-claude-code: unable to load ${COMPACTION_BASIC_SPECIFIER} (${detail})`;
+      logWarn(msg);
+      throw new Error(msg, error instanceof Error ? { cause: error } : undefined);
     }
 
     if (mode === 'basic') {
@@ -452,15 +489,11 @@ export async function apply(ctx, config = {}) {
       return;
     }
 
-    try {
-      if (typeof ctx.get === 'function' && ctx.get('compactionWeaveGate') !== undefined) {
-        logInfo(
-          'compaction-claude-code: detected dsh-compaction-weave; currently using Claude Code 9-section compaction. ' +
-          'Set "claude-code-preset: { compaction: weave }" (or "off") in ~/.dsh/settings.yaml to switch.',
-        );
-      }
-    } catch {
-      // Ignore if ctx.get throws in restricted scopes.
+    if (safeProp(ctx, 'compactionWeaveGate') !== undefined) {
+      logInfo(
+        'compaction-claude-code: detected dsh-compaction-weave; currently using Claude Code 9-section compaction. ' +
+        'Set {"compaction": "weave"} (or "off") in ~/.dsh/claude-code-preset.json or ~/.dsh/settings.yaml to switch.',
+      );
     }
 
     if (typeof Base.prototype?.summarize !== 'function') {
@@ -476,9 +509,7 @@ export async function apply(ctx, config = {}) {
     await mountCompactionPlugin(ctx, ClaudeCodeCompactionEngine, basicConfig);
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
-    logWarn(
-      `compaction-claude-code: failed to initialize Claude Code compaction (${detail}); ` +
-      'continuing without Claude Code compaction.',
-    );
+    logWarn(`compaction-claude-code: failed to initialize compaction (${detail})`);
+    throw error;
   }
 }

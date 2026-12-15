@@ -9,12 +9,19 @@
  * @module dsh-claude-preset
  */
 
-/** Preserve trailing route/model-selection sentences appended by `dsh-tool-subagent`. */
+/** Preserve trailing route/model-selection and capability notes appended by `dsh-tool-subagent`. */
 function extractSubagentRouteSuffix(baseDescription) {
   if (typeof baseDescription !== 'string') return '';
-  const marker = ' Omit `provider`,';
-  const idx = baseDescription.indexOf(marker);
-  return idx >= 0 ? '\n\n' + baseDescription.slice(idx + 1).trim() : '';
+  const legacyMarker = ' Omit `provider`,';
+  const legacyIdx = baseDescription.indexOf(legacyMarker);
+  if (legacyIdx >= 0) {
+    return '\n\n' + baseDescription.slice(legacyIdx + 1).trim();
+  }
+  const notes = [
+    'This backend does not accept follow-up messages.',
+    'Changing the route can prevent provider-side reuse of the inherited conversation prefix.',
+  ].filter((sentence) => baseDescription.includes(sentence));
+  return notes.length > 0 ? '\n\n' + notes.join(' ') : '';
 }
 
 const READ_DESCRIPTION = `Reads a UTF-8 text file from the local filesystem. You can access any file directly by using this tool.

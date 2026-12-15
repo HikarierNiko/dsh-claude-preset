@@ -55,7 +55,8 @@ dsh plugin --profile web add dsh-claude-preset
 > **注意**：
 > - `dsh plugin` 底层调用 `pnpm`，若未安装请先执行 `npm install -g pnpm`。
 > - 若使用 **DSH 桌面端（Electron）**，`dsh plugin --profile desktop` 会提示由桌面端独立管理，请在桌面端界面内的插件管理 / 插件市场中安装。
-> - 如需在本地自行打补丁且避免随 npm 自动更新被覆盖，请锁定版本安装：`dsh plugin add dsh-claude-preset@1.0.3`。
+> - 如需在本地自行打补丁且避免随 npm 自动更新被覆盖，请锁定版本安装：`dsh plugin add dsh-claude-preset@1.0.4`。
+> - 兼容 **DeepSeek Harness 0.2.2 与 0.3.0**（含 Cordis 4.2 严格 `inject`、作用域工具注册表、`tool-cordis` / `tool-document` / `tool-office` 自动探测）。
 
 ---
 
@@ -63,8 +64,14 @@ dsh plugin --profile web add dsh-claude-preset
 
 如果同时安装了 `dsh-compaction-weave`、`billion-context` 等上下文压缩/管理插件，可以自由切换或关闭本预设内置的上下文压缩：
 
-- **方式一：编辑 `~/.dsh/settings.yaml`（推荐，桌面端 / Web 通用，无需环境变量）**
-  在 `~/.dsh/settings.yaml`（或 `$DSH_HOME/settings.yaml`）中增加 `claude-code-preset` 配置块，然后**重启 DSH**：
+- **方式一：配置文件（推荐，桌面端 / Web 通用，无需环境变量）**
+  在 `~/.dsh/claude-code-preset.json`（推荐，DSH 0.3.0+ 不会像 `settings.yaml` 一样被迁移改名）中写入配置，然后**重启 DSH**：
+  ```json
+  {
+    "compaction": "weave"
+  }
+  ```
+  也兼容在 `~/.dsh/settings.yaml`（或 `$DSH_HOME/settings.yaml`）中增加 `claude-code-preset` 块：
   ```yaml
   claude-code-preset:
     compaction: weave   # 可选值：claude（默认）| weave | basic | off
@@ -89,7 +96,7 @@ dsh plugin --profile web add dsh-claude-preset
 2. **作用域级工具描述覆盖（`index.js` + `tool-descriptions.js`）**
    - 仅在 `claude-code` 子作用域内覆盖 11 个工具的 `description`：`read`、`write`、`edit`、`bash`、`pwsh`、`todo_write`、`ask_user_question`、`subagent`、`subagent_fork`、`web_fetch`、`web_search`。
    - 对 `pwsh` 与 `bash` 采用「DSH 原生描述 + Claude Code 补充说明」追加合并，完整保留 Windows 沙箱（`ConstrainedLanguage`、`only core types`、`stdio: 'pipe'` `EPERM`）与 `sandbox_permissions` 提权规范。
-   - 保留 `glob` 与 `grep` 的原生工具定义对象，使 `dsh-tool-fs-search` 的超限溢出写盘（spill file）机制继续正常工作；同时保留 `apply_patch`、`read_image`、`jobs`、`schedule`、`goal`、`workflow` 等 DSH 独有能力，并自动探测挂载宿主已安装的 `tool-office`（DSH 0.2.2-rc.5）或 `tool-document`（DSH 0.2.3+）以支持 Office/文档工具，同时不影响旧版（如 0.2.2-rc.1）加载。
+   - 保留 `glob` 与 `grep` 的原生工具定义对象，使 `dsh-tool-fs-search` 的超限溢出写盘（spill file）机制继续正常工作；同时保留 `apply_patch`、`read_image`、`jobs`、`schedule`、`goal`、`workflow` 等 DSH 独有能力，并自动探测挂载宿主已安装的 `tool-cordis`、`tool-office`（DSH 0.2.2-rc.5）或 `tool-document`（DSH 0.2.3+ / 0.3.0），同时不影响旧版（如 0.2.2-rc.1）加载。
 3. **Plan Mode 规划增强（`cordis.patch.yml`）**
    - 将 `plan-mode` 的引导模板对齐 Claude Code 的计划结构（`Context` → 单一推荐方案 → 关键文件 → 复用工具 → `Verification` 验证闭环）。
 4. **9 段式上下文压缩（`compaction.js` + `cordis.patch.yml`）**
@@ -145,14 +152,21 @@ dsh plugin --profile web add dsh-claude-preset
 1. Restart `dsh web` (or your DSH host) so both the host and browser client load the plugin.
 2. Start a new session and select **Claude Code** (`Claude Code 预设`) from the agent preset selector.
 3. The plugin is layered onto the target profile as a bundle without modifying your DSH installation directory.
-4. If you maintain local modifications and want to avoid automatic npm updates overwriting them, pin the version: `dsh plugin add dsh-claude-preset@1.0.3`.
+4. If you maintain local modifications and want to avoid automatic npm updates overwriting them, pin the version: `dsh plugin add dsh-claude-preset@1.0.4`.
+5. Compatible with **DeepSeek Harness 0.2.2 and 0.3.0** (Cordis 4.2 strict `inject`, scoped tool registry, and auto-detected `tool-cordis` / `tool-document` / `tool-office`).
 
 #### Disabling or Switching Compaction (`dsh-compaction-weave` / `billion-context`)
 
 If you also use `dsh-compaction-weave`, `billion-context`, or another context-management plugin, you can switch or disable this preset's built-in compaction:
 
-- **Option 1: `~/.dsh/settings.yaml` (recommended, works for both Desktop & Web without env vars)**
-  Add a `claude-code-preset` block to `~/.dsh/settings.yaml` (or `$DSH_HOME/settings.yaml`) and **restart DSH**:
+- **Option 1: Config file (recommended, works for both Desktop & Web without env vars)**
+  Create `$DSH_HOME/claude-code-preset.json` (e.g. `~/.dsh/claude-code-preset.json`, which is unaffected by DSH 0.3.0's legacy `settings.yaml` migration) and **restart DSH**:
+  ```json
+  {
+    "compaction": "weave"
+  }
+  ```
+  Adding a `claude-code-preset` block to `~/.dsh/settings.yaml` (or `$DSH_HOME/settings.yaml`) is also supported:
   ```yaml
   claude-code-preset:
     compaction: weave   # claude (default) | weave | basic | off
@@ -175,7 +189,7 @@ If you also use `dsh-compaction-weave`, `billion-context`, or another context-ma
 2. **Scoped tool-description shadowing (`index.js` + `tool-descriptions.js`)**:
    - Shadows descriptions on each `claude-code` agent's child scope (`agent.ctx.tools.register`) for 11 tools: `read`, `write`, `edit`, `bash`, `pwsh`, `todo_write`, `ask_user_question`, `subagent`, `subagent_fork`, `web_fetch`, `web_search`.
    - `pwsh` and `bash` append Claude Code's guidance onto DSH's native descriptions so Windows sandbox constraints (`ConstrainedLanguage`, `only core types`, `stdio: 'pipe'` `EPERM`) and `sandbox_permissions` escalation rules remain intact.
-   - `glob` and `grep` remain unshadowed so `dsh-tool-fs-search`'s overflow spill-file creation continues to work, while DSH-only tools (`apply_patch`, `read_image`, `jobs`, `schedule`, `goal`, `workflow`, etc.) stay untouched, and `tool-office` (DSH 0.2.2-rc.5) / `tool-document` (DSH 0.2.3+) are auto-detected and mounted when shipped by the host DSH version without breaking older hosts (such as 0.2.2-rc.1).
+   - `glob` and `grep` remain unshadowed so `dsh-tool-fs-search`'s overflow spill-file creation continues to work, while DSH-only tools (`apply_patch`, `read_image`, `jobs`, `schedule`, `goal`, `workflow`, etc.) stay untouched, and `tool-cordis` / `tool-office` (DSH 0.2.2-rc.5) / `tool-document` (DSH 0.2.3+ / 0.3.0) are auto-detected and mounted when shipped by the host DSH version without breaking older hosts (such as 0.2.2-rc.1).
 3. **Plan mode (`cordis.patch.yml`)**:
    - Incorporates Claude Code's plan-writing structure (`Context`, single recommended approach, critical files, reused utilities, `Verification`) while preserving DSH's `exit_plan_mode` / `ask_user_question` / `todo_write` mechanics.
 4. **Context compaction (`compaction.js` + `cordis.patch.yml`)**:

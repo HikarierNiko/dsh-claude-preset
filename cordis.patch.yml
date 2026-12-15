@@ -105,40 +105,49 @@
                   const e = norm(process.env.DSH_CLAUDE_PRESET_COMPACTION);
                   if (e) return e === 'off';
                   const home = (process.env.DSH_HOME ?? '').trim() || path.join(os.homedir(), '.dsh');
-                  let raw = '';
-                  try { raw = fs.readFileSync(path.join(home, 'settings.yaml'), 'utf8'); } catch { return false; }
-                  const lines = raw.split(/\r?\n/);
-                  let inBlk = false;
-                  let ind = -1;
                   let mode = '';
                   let dis = '';
-                  for (const line of lines) {
-                    const t = line.trim();
-                    if (!t || t.startsWith('#')) continue;
-                    if (!inBlk) {
-                      if (/^claude-code-preset\s*:\s*(?:#.*)?$/.test(line)) inBlk = true;
-                      continue;
+                  try {
+                    const raw = fs.readFileSync(path.join(home, 'settings.yaml'), 'utf8');
+                    const lines = raw.split(/\r?\n/);
+                    let inBlk = false;
+                    let ind = -1;
+                    for (const line of lines) {
+                      const t = line.trim();
+                      if (!t || t.startsWith('#')) continue;
+                      if (!inBlk) {
+                        if (/^claude-code-preset\s*:\s*(?:#.*)?$/.test(line)) inBlk = true;
+                        continue;
+                      }
+                      const m = /^(\s+)/.exec(line);
+                      if (!m) break;
+                      const cur = m[1].length;
+                      if (ind < 0) ind = cur;
+                      if (cur < ind) break;
+                      if (cur > ind) continue;
+                      const kv = /^\s*([A-Za-z0-9_-]+)\s*:\s*(.*)$/.exec(line);
+                      if (!kv) continue;
+                      let val = kv[2].trim();
+                      if ((val.startsWith('"') && val.includes('"', 1)) || (val.startsWith("'") && val.includes("'", 1))) {
+                        const q = val[0];
+                        val = val.slice(1, val.indexOf(q, 1));
+                      } else {
+                        const ci = val.search(/\s+#/);
+                        if (ci >= 0) val = val.slice(0, ci).trim();
+                      }
+                      if (kv[1] === 'compaction') mode = val;
+                      if (kv[1] === 'disableCompaction' || kv[1] === 'disable_compaction') dis = val;
                     }
-                    const m = /^(\s+)/.exec(line);
-                    if (!m) break;
-                    const cur = m[1].length;
-                    if (ind < 0) ind = cur;
-                    if (cur < ind) break;
-                    if (cur > ind) continue;
-                    const kv = /^\s*([A-Za-z0-9_-]+)\s*:\s*(.*)$/.exec(line);
-                    if (!kv) continue;
-                    let val = kv[2].trim();
-                    if ((val.startsWith('"') && val.includes('"', 1)) || (val.startsWith("'") && val.includes("'", 1))) {
-                      const q = val[0];
-                      val = val.slice(1, val.indexOf(q, 1));
-                    } else {
-                      const ci = val.search(/\s+#/);
-                      if (ci >= 0) val = val.slice(0, ci).trim();
+                  } catch {}
+                  try {
+                    const j = JSON.parse(fs.readFileSync(path.join(home, 'claude-code-preset.json'), 'utf8'));
+                    if (j && typeof j === 'object' && !Array.isArray(j)) {
+                      if (j.compaction !== undefined) mode = j.compaction;
+                      if (j.disableCompaction !== undefined) dis = j.disableCompaction;
+                      else if (j.disable_compaction !== undefined) dis = j.disable_compaction;
                     }
-                    if (kv[1] === 'compaction') mode = val;
-                    if (kv[1] === 'disableCompaction' || kv[1] === 'disable_compaction') dis = val;
-                  }
-                  if (['true', '1', 'yes', 'on'].includes(String(dis).trim().toLowerCase())) return true;
+                  } catch {}
+                  if (dis === true || ['true', '1', 'yes', 'on'].includes(String(dis).trim().toLowerCase())) return true;
                   return norm(mode) === 'off';
                 } catch {
                   return false;
@@ -176,44 +185,58 @@
                         const e = norm(process.env.DSH_CLAUDE_PRESET_COMPACTION);
                         if (e) return e;
                         const home = (process.env.DSH_HOME ?? '').trim() || path.join(os.homedir(), '.dsh');
-                        let raw = '';
-                        try { raw = fs.readFileSync(path.join(home, 'settings.yaml'), 'utf8'); } catch { return 'claude'; }
-                        const lines = raw.split(/\r?\n/);
-                        let inBlk = false;
-                        let ind = -1;
                         let mode = '';
                         let dis = '';
-                        for (const line of lines) {
-                          const t = line.trim();
-                          if (!t || t.startsWith('#')) continue;
-                          if (!inBlk) {
-                            if (/^claude-code-preset\s*:\s*(?:#.*)?$/.test(line)) inBlk = true;
-                            continue;
+                        try {
+                          const raw = fs.readFileSync(path.join(home, 'settings.yaml'), 'utf8');
+                          const lines = raw.split(/\r?\n/);
+                          let inBlk = false;
+                          let ind = -1;
+                          for (const line of lines) {
+                            const t = line.trim();
+                            if (!t || t.startsWith('#')) continue;
+                            if (!inBlk) {
+                              if (/^claude-code-preset\s*:\s*(?:#.*)?$/.test(line)) inBlk = true;
+                              continue;
+                            }
+                            const m = /^(\s+)/.exec(line);
+                            if (!m) break;
+                            const cur = m[1].length;
+                            if (ind < 0) ind = cur;
+                            if (cur < ind) break;
+                            if (cur > ind) continue;
+                            const kv = /^\s*([A-Za-z0-9_-]+)\s*:\s*(.*)$/.exec(line);
+                            if (!kv) continue;
+                            let val = kv[2].trim();
+                            if ((val.startsWith('"') && val.includes('"', 1)) || (val.startsWith("'") && val.includes("'", 1))) {
+                              const q = val[0];
+                              val = val.slice(1, val.indexOf(q, 1));
+                            } else {
+                              const ci = val.search(/\s+#/);
+                              if (ci >= 0) val = val.slice(0, ci).trim();
+                            }
+                            if (kv[1] === 'compaction') mode = val;
+                            if (kv[1] === 'disableCompaction' || kv[1] === 'disable_compaction') dis = val;
                           }
-                          const m = /^(\s+)/.exec(line);
-                          if (!m) break;
-                          const cur = m[1].length;
-                          if (ind < 0) ind = cur;
-                          if (cur < ind) break;
-                          if (cur > ind) continue;
-                          const kv = /^\s*([A-Za-z0-9_-]+)\s*:\s*(.*)$/.exec(line);
-                          if (!kv) continue;
-                          let val = kv[2].trim();
-                          if ((val.startsWith('"') && val.includes('"', 1)) || (val.startsWith("'") && val.includes("'", 1))) {
-                            const q = val[0];
-                            val = val.slice(1, val.indexOf(q, 1));
-                          } else {
-                            const ci = val.search(/\s+#/);
-                            if (ci >= 0) val = val.slice(0, ci).trim();
+                        } catch {}
+                        try {
+                          const j = JSON.parse(fs.readFileSync(path.join(home, 'claude-code-preset.json'), 'utf8'));
+                          if (j && typeof j === 'object' && !Array.isArray(j)) {
+                            if (j.compaction !== undefined) mode = j.compaction;
+                            if (j.disableCompaction !== undefined) dis = j.disableCompaction;
+                            else if (j.disable_compaction !== undefined) dis = j.disable_compaction;
                           }
-                          if (kv[1] === 'compaction') mode = val;
-                          if (kv[1] === 'disableCompaction' || kv[1] === 'disable_compaction') dis = val;
-                        }
-                        if (['true', '1', 'yes', 'on'].includes(String(dis).trim().toLowerCase())) return 'off';
+                        } catch {}
+                        if (dis === true || ['true', '1', 'yes', 'on'].includes(String(dis).trim().toLowerCase())) return 'off';
                         return norm(mode) || 'claude';
                       };
                       if (resolveMode() !== 'weave') return false;
-                      for (const b of [typeof baseUrl === 'string' ? baseUrl : '', ctx?.baseUrl, ctx?.root?.baseUrl].filter(Boolean)) {
+                      const bases = [];
+                      try { if (typeof baseUrl === 'string' && baseUrl) bases.push(baseUrl); } catch {}
+                      try { if (typeof ctx?.baseUrl === 'string' && ctx.baseUrl) bases.push(ctx.baseUrl); } catch {}
+                      try { const r = typeof ctx?.get === 'function' ? ctx.get('root') : undefined; if (typeof r?.baseUrl === 'string' && r.baseUrl) bases.push(r.baseUrl); } catch {}
+                      if (typeof process.argv[1] === 'string' && process.argv[1]) bases.push(process.argv[1]);
+                      for (const b of bases) {
                         try {
                           mod.createRequire(b).resolve('dsh-compaction-weave/command-compact');
                           return true;
@@ -250,44 +273,58 @@
                         const e = norm(process.env.DSH_CLAUDE_PRESET_COMPACTION);
                         if (e) return e;
                         const home = (process.env.DSH_HOME ?? '').trim() || path.join(os.homedir(), '.dsh');
-                        let raw = '';
-                        try { raw = fs.readFileSync(path.join(home, 'settings.yaml'), 'utf8'); } catch { return 'claude'; }
-                        const lines = raw.split(/\r?\n/);
-                        let inBlk = false;
-                        let ind = -1;
                         let mode = '';
                         let dis = '';
-                        for (const line of lines) {
-                          const t = line.trim();
-                          if (!t || t.startsWith('#')) continue;
-                          if (!inBlk) {
-                            if (/^claude-code-preset\s*:\s*(?:#.*)?$/.test(line)) inBlk = true;
-                            continue;
+                        try {
+                          const raw = fs.readFileSync(path.join(home, 'settings.yaml'), 'utf8');
+                          const lines = raw.split(/\r?\n/);
+                          let inBlk = false;
+                          let ind = -1;
+                          for (const line of lines) {
+                            const t = line.trim();
+                            if (!t || t.startsWith('#')) continue;
+                            if (!inBlk) {
+                              if (/^claude-code-preset\s*:\s*(?:#.*)?$/.test(line)) inBlk = true;
+                              continue;
+                            }
+                            const m = /^(\s+)/.exec(line);
+                            if (!m) break;
+                            const cur = m[1].length;
+                            if (ind < 0) ind = cur;
+                            if (cur < ind) break;
+                            if (cur > ind) continue;
+                            const kv = /^\s*([A-Za-z0-9_-]+)\s*:\s*(.*)$/.exec(line);
+                            if (!kv) continue;
+                            let val = kv[2].trim();
+                            if ((val.startsWith('"') && val.includes('"', 1)) || (val.startsWith("'") && val.includes("'", 1))) {
+                              const q = val[0];
+                              val = val.slice(1, val.indexOf(q, 1));
+                            } else {
+                              const ci = val.search(/\s+#/);
+                              if (ci >= 0) val = val.slice(0, ci).trim();
+                            }
+                            if (kv[1] === 'compaction') mode = val;
+                            if (kv[1] === 'disableCompaction' || kv[1] === 'disable_compaction') dis = val;
                           }
-                          const m = /^(\s+)/.exec(line);
-                          if (!m) break;
-                          const cur = m[1].length;
-                          if (ind < 0) ind = cur;
-                          if (cur < ind) break;
-                          if (cur > ind) continue;
-                          const kv = /^\s*([A-Za-z0-9_-]+)\s*:\s*(.*)$/.exec(line);
-                          if (!kv) continue;
-                          let val = kv[2].trim();
-                          if ((val.startsWith('"') && val.includes('"', 1)) || (val.startsWith("'") && val.includes("'", 1))) {
-                            const q = val[0];
-                            val = val.slice(1, val.indexOf(q, 1));
-                          } else {
-                            const ci = val.search(/\s+#/);
-                            if (ci >= 0) val = val.slice(0, ci).trim();
+                        } catch {}
+                        try {
+                          const j = JSON.parse(fs.readFileSync(path.join(home, 'claude-code-preset.json'), 'utf8'));
+                          if (j && typeof j === 'object' && !Array.isArray(j)) {
+                            if (j.compaction !== undefined) mode = j.compaction;
+                            if (j.disableCompaction !== undefined) dis = j.disableCompaction;
+                            else if (j.disable_compaction !== undefined) dis = j.disable_compaction;
                           }
-                          if (kv[1] === 'compaction') mode = val;
-                          if (kv[1] === 'disableCompaction' || kv[1] === 'disable_compaction') dis = val;
-                        }
-                        if (['true', '1', 'yes', 'on'].includes(String(dis).trim().toLowerCase())) return 'off';
+                        } catch {}
+                        if (dis === true || ['true', '1', 'yes', 'on'].includes(String(dis).trim().toLowerCase())) return 'off';
                         return norm(mode) || 'claude';
                       };
                       if (resolveMode() !== 'weave') return true;
-                      for (const b of [typeof baseUrl === 'string' ? baseUrl : '', ctx?.baseUrl, ctx?.root?.baseUrl].filter(Boolean)) {
+                      const bases = [];
+                      try { if (typeof baseUrl === 'string' && baseUrl) bases.push(baseUrl); } catch {}
+                      try { if (typeof ctx?.baseUrl === 'string' && ctx.baseUrl) bases.push(ctx.baseUrl); } catch {}
+                      try { const r = typeof ctx?.get === 'function' ? ctx.get('root') : undefined; if (typeof r?.baseUrl === 'string' && r.baseUrl) bases.push(r.baseUrl); } catch {}
+                      if (typeof process.argv[1] === 'string' && process.argv[1]) bases.push(process.argv[1]);
+                      for (const b of bases) {
                         try {
                           mod.createRequire(b).resolve('dsh-compaction-weave/command-compact');
                           return false;
@@ -343,14 +380,77 @@
             config:
               fetch: true
               searchTimeoutMs: 60000
+          - id: tool-cordis
+            name: '@deepseek-ai/dsh-tool-cordis'
+            disabled: !!js |-
+              (() => {
+                try {
+                  const mod = process.getBuiltinModule('node:module');
+                  const bases = [];
+                  try { if (typeof baseUrl === 'string' && baseUrl) bases.push(baseUrl); } catch {}
+                  try { if (typeof ctx?.baseUrl === 'string' && ctx.baseUrl) bases.push(ctx.baseUrl); } catch {}
+                  try { const r = typeof ctx?.get === 'function' ? ctx.get('root') : undefined; if (typeof r?.baseUrl === 'string' && r.baseUrl) bases.push(r.baseUrl); } catch {}
+                  if (typeof process.argv[1] === 'string' && process.argv[1]) bases.push(process.argv[1]);
+                  for (const b of bases) {
+                    try {
+                      const r = mod.createRequire(b);
+                      try { r.resolve('@deepseek-ai/dsh-tool-cordis/package.json'); return false; } catch {}
+                      try { r.resolve('@deepseek-ai/dsh-tool-cordis'); return false; } catch {}
+                    } catch {}
+                  }
+                  return true;
+                } catch {
+                  return true;
+                }
+              })()
           - id: present
             name: '@deepseek-ai/dsh-tool-present'
           - id: tool-office
             name: '@deepseek-ai/dsh-tool-office'
-            disabled: !!js "(() => { try { const mod = process.getBuiltinModule('node:module'); for (const b of [typeof baseUrl === 'string' ? baseUrl : '', ctx?.baseUrl, ctx?.root?.baseUrl].filter(Boolean)) { const r = mod.createRequire(b); try { r.resolve('@deepseek-ai/dsh-tool-office/package.json'); return false; } catch {} try { r.resolve('@deepseek-ai/dsh-tool-office'); return false; } catch {} } return true; } catch { return true; } })()"
+            disabled: !!js |-
+              (() => {
+                try {
+                  const mod = process.getBuiltinModule('node:module');
+                  const bases = [];
+                  try { if (typeof baseUrl === 'string' && baseUrl) bases.push(baseUrl); } catch {}
+                  try { if (typeof ctx?.baseUrl === 'string' && ctx.baseUrl) bases.push(ctx.baseUrl); } catch {}
+                  try { const r = typeof ctx?.get === 'function' ? ctx.get('root') : undefined; if (typeof r?.baseUrl === 'string' && r.baseUrl) bases.push(r.baseUrl); } catch {}
+                  if (typeof process.argv[1] === 'string' && process.argv[1]) bases.push(process.argv[1]);
+                  for (const b of bases) {
+                    try {
+                      const r = mod.createRequire(b);
+                      try { r.resolve('@deepseek-ai/dsh-tool-office/package.json'); return false; } catch {}
+                      try { r.resolve('@deepseek-ai/dsh-tool-office'); return false; } catch {}
+                    } catch {}
+                  }
+                  return true;
+                } catch {
+                  return true;
+                }
+              })()
           - id: tool-document
             name: '@deepseek-ai/dsh-tool-document'
-            disabled: !!js "(() => { try { const mod = process.getBuiltinModule('node:module'); for (const b of [typeof baseUrl === 'string' ? baseUrl : '', ctx?.baseUrl, ctx?.root?.baseUrl].filter(Boolean)) { const r = mod.createRequire(b); try { r.resolve('@deepseek-ai/dsh-tool-document/package.json'); return false; } catch {} try { r.resolve('@deepseek-ai/dsh-tool-document'); return false; } catch {} } return true; } catch { return true; } })()"
+            disabled: !!js |-
+              (() => {
+                try {
+                  const mod = process.getBuiltinModule('node:module');
+                  const bases = [];
+                  try { if (typeof baseUrl === 'string' && baseUrl) bases.push(baseUrl); } catch {}
+                  try { if (typeof ctx?.baseUrl === 'string' && ctx.baseUrl) bases.push(ctx.baseUrl); } catch {}
+                  try { const r = typeof ctx?.get === 'function' ? ctx.get('root') : undefined; if (typeof r?.baseUrl === 'string' && r.baseUrl) bases.push(r.baseUrl); } catch {}
+                  if (typeof process.argv[1] === 'string' && process.argv[1]) bases.push(process.argv[1]);
+                  for (const b of bases) {
+                    try {
+                      const r = mod.createRequire(b);
+                      try { r.resolve('@deepseek-ai/dsh-tool-document/package.json'); return false; } catch {}
+                      try { r.resolve('@deepseek-ai/dsh-tool-document'); return false; } catch {}
+                    } catch {}
+                  }
+                  return true;
+                } catch {
+                  return true;
+                }
+              })()
           - id: tool-plugin-manager
             name: '@deepseek-ai/dsh-plugin-manager/tools'
             disabled: !!js "!ctx.get('profileContext')"
