@@ -1,6 +1,6 @@
 {
   "name": "dsh-claude-preset",
-  "version": "1.0.4",
+  "version": "1.1.0",
   "description": "Claude Code agent preset for DeepSeek Harness",
   "keywords": [
     "dsh",
@@ -10,13 +10,13 @@
     "preset"
   ],
   "license": "MIT",
-  "homepage": "https://github.com/killher1/dsh-claude-preset#readme",
+  "homepage": "https://github.com/HikarierNiko/dsh-claude-preset#readme",
   "bugs": {
-    "url": "https://github.com/killher1/dsh-claude-preset/issues"
+    "url": "https://github.com/HikarierNiko/dsh-claude-preset/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/killher1/dsh-claude-preset.git"
+    "url": "git+https://github.com/HikarierNiko/dsh-claude-preset.git"
   },
   "type": "module",
   "exports": {

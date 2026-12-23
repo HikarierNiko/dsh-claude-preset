@@ -2,8 +2,8 @@
 
 > **中文** | [English](#english)
 
-为 [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepseek-harness) 打造的 **Claude Code 智能体预设插件**。  
-将 Claude Code 的行为系统提示词、11 项核心工具描述（其中 `pwsh`/`bash` 采用原生描述 + 追加合并，保留沙箱与提权规则；`glob`/`grep` 保持原生以保留溢出写盘）、Plan Mode 规划结构与 9 段式上下文压缩无缝接入 DSH，同时保留 DSH 原生的沙箱策略、扩展工具与运行时上下文。
+为 [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepseek-harness) 打造的 **Claude Code 智能体预设插件**。
+提供两个预设：普通的 `Claude Code`，以及通过 Programmatic Tool Calling（PTC）调用工具的 `Claude Code (PTC)`。两者都适配 Claude Code 行为提示词、Plan Mode 与 9 段式上下文压缩，并保留 DSH 原生沙箱、工具执行和运行时上下文。
 
 ---
 
@@ -28,7 +28,7 @@
 ### 方式二：从 GitHub 克隆后本地安装
 
 ```bash
-git clone https://github.com/killher1/dsh-claude-preset.git
+git clone https://github.com/HikarierNiko/dsh-claude-preset.git
 dsh plugin --profile web add ./dsh-claude-preset
 ```
 
@@ -49,13 +49,13 @@ dsh plugin --profile web add dsh-claude-preset
 ### 启用插件
 
 1. 安装完成后，**重启 `dsh web`**（或重启 DSH 服务），让 Host 与浏览器客户端加载新插件。
-2. 新建会话时，在智能体预设（Preset）下拉列表中选择 **「Claude Code 预设」** 即可生效。
+2. 新建会话时，在智能体预设（Preset）下拉列表中选择 **「Claude Code」** 或 **「Claude Code (PTC)」**。
 3. 插件以 bundle layer 形式挂载到目标 profile，**不会修改 DSH 本体安装目录**，其他预设保持完全独立。
 
 > **注意**：
 > - `dsh plugin` 底层调用 `pnpm`，若未安装请先执行 `npm install -g pnpm`。
 > - 若使用 **DSH 桌面端（Electron）**，`dsh plugin --profile desktop` 会提示由桌面端独立管理，请在桌面端界面内的插件管理 / 插件市场中安装。
-> - 如需在本地自行打补丁且避免随 npm 自动更新被覆盖，请锁定版本安装：`dsh plugin add dsh-claude-preset@1.0.4`。
+> - 如需在本地自行打补丁且避免随 npm 自动更新被覆盖，请锁定版本安装：`dsh plugin add dsh-claude-preset@1.1.0`。
 > - 兼容 **DeepSeek Harness 0.2.2 与 0.3.0**（含 Cordis 4.2 严格 `inject`、作用域工具注册表、`tool-cordis` / `tool-document` / `tool-office` 自动探测）。
 
 ---
@@ -101,6 +101,36 @@ dsh plugin --profile web add dsh-claude-preset
    - 将 `plan-mode` 的引导模板对齐 Claude Code 的计划结构（`Context` → 单一推荐方案 → 关键文件 → 复用工具 → `Verification` 验证闭环）。
 4. **9 段式上下文压缩（`compaction.js` + `cordis.patch.yml`）**
    - 在隔离的 `compaction` 分组内继承 `BasicCompactionEngine`，保留 DSH 压缩阈值与检查点锁，将压缩指令替换为 Claude Code 9 段式结构化摘要，自动剥离 `<analysis>...</analysis>` 过程草稿，并在无法加载基类时输出告警并安全降级。
+5. **`apply_patch` 多文件补丁工具**
+   - `tool-fs` 不再关闭 `applyPatch`，两个预设均提供 DSH 原生的 `apply_patch`（跨文件 / 多处修改一次提交，整体预检失败时不做任何改动）。
+6. **PTC 模式预设「Claude Code (PTC)」（`claude-code-ptc`）**
+   - 与 `claude-code` 预设使用相同的提示词、工具描述覆盖、Plan Mode 与压缩配置，并参照 DSH 内置 `ptc` 预设挂载 `@deepseek-ai/dsh-tool-registry-ptc`：模型只能直接调用 `run_code`，在 TypeScript 程序中通过生成的 SDK 调用其他工具；`workflow` 工具保持关闭，不挂载 `tool-cordis`。
+   - `claude-code-prompt` 通过 `config.presetId` 绑定到对应预设，两个预设的工具描述覆盖互不干扰。
+
+## 两种预设的区别
+
+| 预设 | 直接可调用的工具 | 适用场景 |
+| --- | --- | --- |
+| **Claude Code** | DSH 原生工具，包括 `read`、`write`、`edit`、`apply_patch`、`bash` / `pwsh` 等 | 需要逐个调用工具、兼容传统 DSH 工作流 |
+| **Claude Code (PTC)** | 只有 `run_code`；其他工具通过生成的 TypeScript SDK 在程序中调用 | 需要在一次程序调用中组合多个工具、减少模型与工具之间往返 |
+
+PTC 模式仍会执行普通工具调用的权限、沙箱、超时、取消和结果处理规则。它不是绕过权限检查的执行通道；程序中的每个 SDK 调用仍会经过 DSH 的工具管线。
+
+### `apply_patch`
+
+两个预设都提供 DSH 原生的 `apply_patch`。它接收一个 `*** Begin Patch` / `*** End Patch` 补丁字符串，支持跨文件的新增、修改、删除和移动。补丁会先整体检查语法、路径和上下文；预检失败时不会修改任何文件。修改多个文件或多个分散区域时，优先使用它而不是多次调用 `edit`。
+
+### PTC 示例
+
+在 **Claude Code (PTC)** 中，模型直接调用 `run_code`，并在程序里使用生成的工具 SDK。例如：
+
+```ts
+const first = await read({ file_path: "src/index.ts", limit: 120 });
+const second = await read({ file_path: "src/config.ts", limit: 120 });
+inspect({ first, second });
+```
+
+PTC 预设关闭了 `workflow` 工具，并使用 DSH 内置的 `@deepseek-ai/dsh-tool-registry-ptc` 注册表。
 
 ---
 
@@ -131,7 +161,7 @@ Open DeepSeek Harness → **Plugins** → **+ Add Plugin**, enter `dsh-claude-pr
 #### Option 2: Install from GitHub Clone
 
 ```bash
-git clone https://github.com/killher1/dsh-claude-preset.git
+git clone https://github.com/HikarierNiko/dsh-claude-preset.git
 dsh plugin --profile web add ./dsh-claude-preset
 ```
 
@@ -152,7 +182,7 @@ dsh plugin --profile web add dsh-claude-preset
 1. Restart `dsh web` (or your DSH host) so both the host and browser client load the plugin.
 2. Start a new session and select **Claude Code** (`Claude Code 预设`) from the agent preset selector.
 3. The plugin is layered onto the target profile as a bundle without modifying your DSH installation directory.
-4. If you maintain local modifications and want to avoid automatic npm updates overwriting them, pin the version: `dsh plugin add dsh-claude-preset@1.0.4`.
+4. If you maintain local modifications and want to avoid automatic npm updates overwriting them, pin the version: `dsh plugin add dsh-claude-preset@1.1.0`.
 5. Compatible with **DeepSeek Harness 0.2.2 and 0.3.0** (Cordis 4.2 strict `inject`, scoped tool registry, and auto-detected `tool-cordis` / `tool-document` / `tool-office`).
 
 #### Disabling or Switching Compaction (`dsh-compaction-weave` / `billion-context`)
@@ -189,11 +219,16 @@ If you also use `dsh-compaction-weave`, `billion-context`, or another context-ma
 2. **Scoped tool-description shadowing (`index.js` + `tool-descriptions.js`)**:
    - Shadows descriptions on each `claude-code` agent's child scope (`agent.ctx.tools.register`) for 11 tools: `read`, `write`, `edit`, `bash`, `pwsh`, `todo_write`, `ask_user_question`, `subagent`, `subagent_fork`, `web_fetch`, `web_search`.
    - `pwsh` and `bash` append Claude Code's guidance onto DSH's native descriptions so Windows sandbox constraints (`ConstrainedLanguage`, `only core types`, `stdio: 'pipe'` `EPERM`) and `sandbox_permissions` escalation rules remain intact.
-   - `glob` and `grep` remain unshadowed so `dsh-tool-fs-search`'s overflow spill-file creation continues to work, while DSH-only tools (`apply_patch`, `read_image`, `jobs`, `schedule`, `goal`, `workflow`, etc.) stay untouched, and `tool-cordis` / `tool-office` (DSH 0.2.2-rc.5) / `tool-document` (DSH 0.2.3+ / 0.3.0) are auto-detected and mounted when shipped by the host DSH version without breaking older hosts (such as 0.2.2-rc.1).
+    - `glob` and `grep` remain unshadowed so `dsh-tool-fs-search`'s overflow spill-file creation continues to work, while DSH-only tools (`apply_patch`, `read_image`, `jobs`, `schedule`, `goal`, `workflow`, etc.) stay untouched, and `tool-cordis` / `tool-office` (DSH 0.2.2-rc.5) / `tool-document` (DSH 0.2.3+ / 0.3.0) are auto-detected and mounted when shipped by the host DSH version without breaking older hosts (such as 0.2.2-rc.1).
 3. **Plan mode (`cordis.patch.yml`)**:
    - Incorporates Claude Code's plan-writing structure (`Context`, single recommended approach, critical files, reused utilities, `Verification`) while preserving DSH's `exit_plan_mode` / `ask_user_question` / `todo_write` mechanics.
 4. **Context compaction (`compaction.js` + `cordis.patch.yml`)**:
    - Subclasses `BasicCompactionEngine` inside the isolated `compaction` group (`isolate: { compaction: true, toolResultPruner: true }`) to swap in Claude Code's 9-section compaction prompt, stripping `<analysis>...</analysis>` and unwrapping `<summary>...</summary>`, with warning + graceful fallback if `@deepseek-ai/dsh-compaction-basic` cannot be loaded.
+5. **`apply_patch`**:
+   - `tool-fs` no longer disables `applyPatch`, so both presets offer DSH's native multi-file `apply_patch` tool.
+6. **PTC preset "Claude Code (PTC)" (`claude-code-ptc`)**:
+   - Same prompt, description shadows, plan mode, and compaction as `claude-code`, plus `@deepseek-ai/dsh-tool-registry-ptc` as in DSH's shipped `ptc` preset: `run_code` is the only directly callable tool and programs call every other tool through the generated TypeScript SDK. Workflow tools stay disabled and `tool-cordis` is not mounted.
+   - `claude-code-prompt` takes `config.presetId` to bind to its declaration, so the two presets' shadows stay independent.
 
 ### Prompt Provenance
 
