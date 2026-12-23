@@ -33,7 +33,7 @@ export const name = 'claude-code-prompt';
 /** The prompt registry this row contributes to. */
 export const inject = ['systemPrompt'];
 
-const PRESET_ID = 'claude-code';
+const DEFAULT_PRESET_ID = 'claude-code';
 const WEB_TOOL_NAMES = new Set(['web_fetch', 'web_search']);
 const SHADOWED_SECTION_NAMES = new Set(SHADOWED_PROMPT_SECTIONS.map((s) => s.name));
 
@@ -60,8 +60,11 @@ function safeDispose(dispose) {
 /**
  * Register the Claude Code prompt sections and scoped tool-description shadows.
  * @param ctx - an agent-scope context owned by the selected preset revision.
+ * @param config - `presetId` names the declaration this row belongs to.
  */
-export function apply(ctx) {
+export function apply(ctx, config) {
+  const PRESET_ID = typeof config?.presetId === 'string' && config.presetId ? config.presetId : DEFAULT_PRESET_ID;
+
   // Empty text is dropped at render, so this only removes the harness identity line.
   ctx.effect(() => ctx.systemPrompt.section({
     name: 'harness:identity',
