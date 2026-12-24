@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Claude Code preset",
-    "description": "Adds two agent presets, Claude Code and Claude Code (PTC), adapting Claude Code's behavioral system prompt, core tool descriptions, Plan Mode planning structure, and 9-section context compaction for DeepSeek Harness, while keeping native tool execution (including apply_patch), sandboxing, delegation, and runtime context intact. The PTC variant calls tools through run_code programs. Pick one from the agent preset roster when starting a session."
+    "description": "Adds two agent presets, Claude Code and Claude Code (PTC), adapting Claude Code's behavioral system prompt, core tool descriptions, Plan Mode planning structure, and 9-section context compaction for DeepSeek Harness, while keeping native tool execution (including apply_patch), sandboxing, delegation, and runtime context intact. The PTC variant calls tools through run_code programs. Pick one from the agent preset roster when starting a session; switch the compaction mode from the Context compaction section on the plugin page or in Settings."
   }
 }

@@ -19,7 +19,7 @@
         order: 5
         plugins:
           - id: claude-code-prompt
-            name: 'dsh-claude-preset'
+            name: 'dsh-claude-preset/prompt'
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:
@@ -455,6 +455,13 @@
           - id: tool-plugin-market
             name: '@deepseek-ai/dsh-plugin-market/tools'
             disabled: true
+
+# Host half of the bundle's own configuration page (browser half: client.js).
+# Serves `/dsh-claude-preset/config` for reading and writing compaction
+# preferences in `$DSH_HOME/claude-code-preset.json`.
+- insert:
+    - id: claude-code-preset-settings
+      name: 'dsh-claude-preset'
 # Claude Code (PTC) agent preset: the same rows as `claude-code`, following the
 # shipped `ptc` preset: `tool-registry-ptc` makes `run_code` the only directly
 # callable tool, the workflow tools stay disabled, and `tool-cordis` is omitted.
@@ -468,7 +475,7 @@
         order: 6
         plugins:
           - id: claude-code-prompt
-            name: 'dsh-claude-preset'
+            name: 'dsh-claude-preset/prompt'
             config:
               presetId: claude-code-ptc
           - id: agent-instructions

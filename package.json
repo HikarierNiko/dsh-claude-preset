@@ -20,8 +20,10 @@
   },
   "type": "module",
   "exports": {
-    ".": "./index.js",
+    ".": "./config-route.js",
+    "./prompt": "./index.js",
     "./compaction": "./compaction.js",
+    "./client": "./client.js",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg",
     "./cordis.patch.yml": "./cordis.patch.yml",
@@ -32,6 +34,8 @@
     "prompt-text.js",
     "tool-descriptions.js",
     "compaction.js",
+    "config-route.js",
+    "client.js",
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",
@@ -59,6 +63,14 @@
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-plugin-manager"
+      ]
     }
   }
 }
