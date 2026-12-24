@@ -116,6 +116,19 @@ dsh plugin --profile web add dsh-claude-preset
 
 PTC 模式仍会执行普通工具调用的权限、沙箱、超时、取消和结果处理规则。它不是绕过权限检查的执行通道；程序中的每个 SDK 调用仍会经过 DSH 的工具管线。
 
+### 插件配置页（Web / 桌面端）
+
+安装并重启 DSH 后，打开左侧「插件」→ `dsh-claude-preset` 的详情页，在描述与插件行之间会出现「上下文压缩」配置区域；同一配置也出现在「设置」→「Claude Code 预设」。可选择：
+
+| 模式 | 行为 |
+| --- | --- |
+| Claude Code 9 段式（默认） | 使用 Claude Code 的 9 段式结构化摘要压缩，自动剥离 `<analysis>` 草稿 |
+| dsh-compaction-weave | 把压缩与 `/compact` 交给 `dsh-compaction-weave` 接管 |
+| DSH 原生基础压缩 | 使用 DSH 原生的 `BasicCompactionEngine` |
+| 关闭内置压缩（off） | 关闭预设内置的压缩分组（含 `tool-result-pruner` 与 `/compact`） |
+
+保存会写入 `~/.dsh/claude-code-preset.json`（`$DSH_HOME/claude-code-preset.json`）；「恢复默认」会从该文件移除页面管理的覆盖项。环境变量 `DSH_CLAUDE_PRESET_COMPACTION` / `DSH_CLAUDE_PRESET_DISABLE_COMPACTION` 优先于该文件，配置页会提示覆盖来源。切换压缩分组与 `/compact` 命令需要重启 DSH 后生效，其他模式在新建会话后生效。旧的 `settings.yaml` 写法继续兼容，但配置页不会修改它。
+
 ### `apply_patch`
 
 两个预设都提供 DSH 原生的 `apply_patch`。它接收一个 `*** Begin Patch` / `*** End Patch` 补丁字符串，支持跨文件的新增、修改、删除和移动。补丁会先整体检查语法、路径和上下文；预检失败时不会修改任何文件。修改多个文件或多个分散区域时，优先使用它而不是多次调用 `edit`。
@@ -228,7 +241,20 @@ If you also use `dsh-compaction-weave`, `billion-context`, or another context-ma
    - `tool-fs` no longer disables `applyPatch`, so both presets offer DSH's native multi-file `apply_patch` tool.
 6. **PTC preset "Claude Code (PTC)" (`claude-code-ptc`)**:
    - Same prompt, description shadows, plan mode, and compaction as `claude-code`, plus `@deepseek-ai/dsh-tool-registry-ptc` as in DSH's shipped `ptc` preset: `run_code` is the only directly callable tool and programs call every other tool through the generated TypeScript SDK. Workflow tools stay disabled and `tool-cordis` is not mounted.
-   - `claude-code-prompt` takes `config.presetId` to bind to its declaration, so the two presets' shadows stay independent.
+  - `claude-code-prompt` takes `config.presetId` to bind to its declaration, so the two presets' shadows stay independent.
+
+### Configuration page (Web / Desktop)
+
+After installing and restarting DSH, open **Plugins** → `dsh-claude-preset`. A **Context compaction** section appears on the bundle page between its description and its rows; the same page is listed in **Settings** → **Claude Code preset**. Choose one of:
+
+| Mode | Behavior |
+| --- | --- |
+| Claude Code 9-section (default) | Claude Code's 9-section structured summary, stripping the `<analysis>` draft |
+| dsh-compaction-weave | Delegates compaction and `/compact` to `dsh-compaction-weave` |
+| DSH basic compaction | Uses DSH's native `BasicCompactionEngine` |
+| Off | Disables the preset's compaction group (including `tool-result-pruner` and `/compact`) |
+
+Saving writes `~/.dsh/claude-code-preset.json` (`$DSH_HOME/claude-code-preset.json`); **Reset to default** removes the page-managed overrides from that file. The environment variables `DSH_CLAUDE_PRESET_COMPACTION` / `DSH_CLAUDE_PRESET_DISABLE_COMPACTION` take precedence over the file, and the page shows when they override it. Switching the compaction group and `/compact` command takes effect after restarting DSH; other modes take effect for new sessions. The older `settings.yaml` form remains supported but is not modified by the page.
 
 ### Prompt Provenance
 
